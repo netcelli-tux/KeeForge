@@ -8,6 +8,8 @@ enum MacSidebarSelection: Hashable {
     case collection(DatabaseCollection)
     case group(UUID)
     case tag(String)
+    /// A cross-database collection merging entries from every unlocked session.
+    case crossDatabase(DatabaseCollection)
 
     @MainActor init?(workspace: DatabaseWorkspaceState) {
         if let collection = workspace.selectedCollection {
@@ -26,6 +28,7 @@ enum MacSidebarSelection: Hashable {
         case .collection(let collection): workspace.selectedCollection = collection
         case .group(let groupID): workspace.selectedGroupID = groupID
         case .tag(let tag): workspace.selectedTag = tag
+        case .crossDatabase: break
         }
     }
 }
@@ -57,6 +60,7 @@ enum MacSidebarItemID: Hashable {
     /// A section's explanatory line when it has no rows, never selected.
     case caption(MacSidebarSnapshot.SectionKind)
     case collection(DatabaseCollection)
+    case crossDatabase(DatabaseCollection)
     case group(UUID)
     case tag(String)
 
@@ -65,6 +69,7 @@ enum MacSidebarItemID: Hashable {
         switch self {
         case .section, .caption: nil
         case .collection(let collection): .collection(collection)
+        case .crossDatabase(let collection): .crossDatabase(collection)
         case .group(let groupID): .group(groupID)
         case .tag(let tag): .tag(tag)
         }
@@ -91,6 +96,7 @@ enum MacSidebarIcon: Hashable {
 /// beneath it, left out while the bin is empty or absent.
 struct MacSidebarSnapshot: Equatable {
     enum SectionKind: Hashable, CaseIterable {
+        case allDatabases
         case library
         case groups
         case tags
@@ -227,6 +233,28 @@ struct MacSidebarSnapshot: Equatable {
             sections.append(Section(kind: .recycleBin, nodes: [deletedEntries] + deletedGroups))
         }
         return MacSidebarSnapshot(sections: sections)
+    }
+
+    /// The All Databases section shown when 2–5 databases are unlocked.
+    @MainActor
+    static func allDatabasesSection(sessions: [DatabaseViewModel]) -> Section {
+        let merged = sessions.reduce(into: DatabaseCollectionCounts()) { counts, session in
+            let c = session.collectionCounts
+            counts.allEntries += c.allEntries
+            counts.verificationCodes += c.verificationCodes
+            counts.passkeys += c.passkeys
+        }
+        let nodes = libraryCollections.map { collection in
+            Node(
+                id: .crossDatabase(collection),
+                title: collection.title,
+                icon: .symbol(collection.systemImage),
+                count: merged[collection],
+                children: [],
+                accessibilityIdentifier: "sidebar.all-databases.\(collection.rawValue)"
+            )
+        }
+        return Section(kind: .allDatabases, nodes: nodes)
     }
 }
 

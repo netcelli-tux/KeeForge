@@ -317,6 +317,33 @@ final class MacSidebarSnapshotTests: MacSidebarSessionTestCase {
         ))
         XCTAssertEqual(MacSidebarSnapshot.make(session: session), MacSidebarSnapshot(sections: []))
     }
+
+    func testAllDatabasesSectionMergesCountsFromMultipleSessions() async throws {
+        let totp = TOTPConfig(secret: EncryptedValue(sealedData: Data([0]), hasValue: true))
+        let rootA = KPGroup(name: "Wrapper A", groups: [
+            KPGroup(name: "Personal", entries: [
+                KPEntry(title: "Login A"),
+                KPEntry(title: "Code A", totpConfig: totp),
+            ]),
+        ])
+        let rootB = KPGroup(name: "Wrapper B", groups: [
+            KPGroup(name: "Work", entries: [
+                KPEntry(title: "Login B"),
+                KPEntry(title: "Login B2"),
+            ]),
+        ])
+        let sessionA = try await makeSidebarSession(root: rootA)
+        let sessionB = try await makeSidebarSession(root: rootB)
+
+        let section = MacSidebarSnapshot.allDatabasesSection(sessions: [sessionA, sessionB])
+        XCTAssertEqual(section.kind, .allDatabases)
+        XCTAssertEqual(section.nodes.map(\.id), [
+            .crossDatabase(.allEntries),
+            .crossDatabase(.verificationCodes),
+            .crossDatabase(.passkeys),
+        ])
+        XCTAssertEqual(section.nodes.map(\.count), [4, 1, 0])
+    }
 }
 
 @MainActor

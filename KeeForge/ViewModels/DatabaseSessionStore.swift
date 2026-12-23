@@ -125,6 +125,19 @@ final class DatabaseSessionStore {
         }
     }
 
+    static let maximumUnifiedDatabaseCount = 5
+
+    var unlockedSessions: [DatabaseViewModel] {
+        openSessions.filter { $0.state == .unlocked }
+    }
+
+    #if os(macOS)
+    var showsUnifiedSidebar: Bool {
+        let unlocked = unlockedSessions
+        return unlocked.count >= 2 && unlocked.count <= Self.maximumUnifiedDatabaseCount
+    }
+    #endif
+
     func retireSessionsMissingFromDatabaseList(_ databaseIDs: [UUID]) {
         let retainedIDs = Set(databaseIDs)
         for id in openingOrder where !retainedIDs.contains(id) {

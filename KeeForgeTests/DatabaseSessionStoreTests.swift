@@ -628,4 +628,33 @@ final class DatabaseSessionStoreTests: XCTestCase {
         _ = try XCTUnwrap(session.sessionKey)
         return session
     }
+
+    // MARK: - Unlocked sessions
+
+    func testUnlockedSessionsFiltersLockedOnes() async throws {
+        let store = DatabaseSessionStore()
+        let unlocked = try await makeUnlockedSession()
+        store.adopt(unlocked)
+        let locked = store.open(try makeReference())
+        XCTAssertEqual(locked.state, .locked)
+
+        let result = store.unlockedSessions
+        XCTAssertEqual(result.count, 1)
+        XCTAssertTrue(result[0] === unlocked)
+    }
+
+    #if os(macOS)
+    func testShowsUnifiedSidebarRequiresTwoToFiveUnlockedSessions() async throws {
+        let store = DatabaseSessionStore()
+        XCTAssertFalse(store.showsUnifiedSidebar)
+
+        let first = try await makeUnlockedSession()
+        store.adopt(first)
+        XCTAssertFalse(store.showsUnifiedSidebar)
+
+        let second = try await makeUnlockedSession()
+        store.adopt(second)
+        XCTAssertTrue(store.showsUnifiedSidebar)
+    }
+    #endif
 }
