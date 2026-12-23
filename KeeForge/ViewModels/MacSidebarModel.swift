@@ -49,6 +49,7 @@ extension DatabaseViewModel {
         case .collection(.tags), .collection(.recycleBin): []
         case .group(let groupID): group(withID: groupID)?.entries ?? []
         case .tag(let tag): entries(withTag: tag)
+        case .crossDatabase: []
         }
     }
 }

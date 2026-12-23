@@ -7,6 +7,7 @@ import SwiftUI
 @MainActor
 final class DatabaseWindowController: NSWindowController, NSMenuItemValidation {
     let session: DatabaseViewModel
+    let sessionStore: DatabaseSessionStore
     let workspacePresentation = MacWorkspacePresentation()
     let splitAutosaveName: NSSplitView.AutosaveName?
     private let initialContentSize: NSSize
@@ -19,6 +20,7 @@ final class DatabaseWindowController: NSWindowController, NSMenuItemValidation {
     let largeType: MacLargeTypePanelController
     private lazy var workspace = MacWindowWorkspace(
         presentation: workspacePresentation,
+        sessionStore: sessionStore,
         attachmentPreview: attachmentPreview,
         largeType: largeType,
         splitAutosaveName: splitAutosaveName,
@@ -76,6 +78,7 @@ final class DatabaseWindowController: NSWindowController, NSMenuItemValidation {
     /// The window's frame belongs to `MacWindowRestorationStore`, never to AppKit autosave.
     init(
         session: DatabaseViewModel,
+        sessionStore: DatabaseSessionStore = DatabaseSessionStore(),
         windowRegistry: MacDatabaseWindowRegistry,
         enrollment: TOTPEnrollmentCoordinator,
         passkeyImport: PasskeyImportCoordinator = PasskeyImportCoordinator(),
@@ -89,6 +92,7 @@ final class DatabaseWindowController: NSWindowController, NSMenuItemValidation {
         requestClose: @escaping @MainActor (NSWindow) -> Void = { $0.performClose(nil) }
     ) {
         self.session = session
+        self.sessionStore = sessionStore
         self.filePanels = filePanels
         self.rememberKeyFile = rememberKeyFile
         self.previewPanel = previewPanel

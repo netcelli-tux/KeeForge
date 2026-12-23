@@ -357,7 +357,7 @@ final class MacWindowCoordinator {
             return
         }
         let presenter = self.presenter
-        let controller = DatabaseWindowController(session: session, windowRegistry: registry, enrollment: enrollment,
+        let controller = DatabaseWindowController(session: session, sessionStore: sessionStore, windowRegistry: registry, enrollment: enrollment,
             passkeyImport: passkeyImport, persistsLayout: persistsLayout, initialContentSize: databaseWindowContentSize,
             rememberKeyFile: { [weak list = listViewModel] url, unlockedReference in
                 // Refused once a rekey or another key-file choice replaced that reference; Set Key File remains.
