@@ -757,6 +757,44 @@ final class MacEntryListModelTests: XCTestCase {
         XCTAssertEqual(display.secondsRemaining, 1)
     }
 
+    // MARK: - Cross-database
+
+    func testCrossDatabaseSnapshotMergesEntriesFromMultipleSessions() async throws {
+        let sessionA = try await makeSession(root: KPGroup(name: "Personal", entries: [
+            KPEntry(title: "Login A"),
+        ]))
+        let sessionB = try await makeSession(root: KPGroup(name: "Work", entries: [
+            KPEntry(title: "Login B"),
+            KPEntry(title: "Login B2"),
+        ]))
+
+        let snapshot = MacEntryListSnapshot.makeCrossDatabase(
+            collection: .allEntries,
+            sessions: [sessionA, sessionB],
+            showsWebsiteIcons: false
+        )
+        XCTAssertEqual(snapshot.mode, .crossDatabase(.allEntries))
+        XCTAssertEqual(snapshot.rows.count, 3)
+        XCTAssertTrue(snapshot.rows.allSatisfy { $0.databaseName != nil })
+        XCTAssertTrue(snapshot.rows.allSatisfy { $0.databaseID != nil })
+        XCTAssertEqual(snapshot.rows[0].databaseID, sessionA.databaseReference.id)
+        XCTAssertEqual(snapshot.rows[1].databaseID, sessionB.databaseReference.id)
+        XCTAssertNil(snapshot.emptyState)
+        XCTAssertNotNil(snapshot.header)
+    }
+
+    func testCrossDatabaseSnapshotReportsEmptyState() async throws {
+        let session = try await makeSession(root: KPGroup(name: "Empty"))
+
+        let snapshot = MacEntryListSnapshot.makeCrossDatabase(
+            collection: .allEntries,
+            sessions: [session],
+            showsWebsiteIcons: false
+        )
+        XCTAssertEqual(snapshot.rows.count, 0)
+        XCTAssertEqual(snapshot.emptyState, .noDatabaseEntries)
+    }
+
     // MARK: - Helpers
 
     private static let totp = TOTPConfig(secret: EncryptedValue(sealedData: Data([0]), hasValue: true))
@@ -811,7 +849,8 @@ final class MacEntryListModelTests: XCTestCase {
                 id: UUID(), title: "Row \(index)", rawUsername: "", isUsernameProtected: false, folderPath: nil,
                 icon: .standard(0),
                 faviconDomain: nil, isExpired: false, hasPasskey: false, hasVerificationCode: false,
-                hasSSHKey: false, isMovable: immovable.contains(index) == false
+                hasSSHKey: false, isMovable: immovable.contains(index) == false,
+                databaseName: nil, databaseID: nil
             )
         }
     }

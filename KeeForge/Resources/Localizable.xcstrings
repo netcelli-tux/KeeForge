@@ -2796,6 +2796,16 @@
         }
       }
     },
+    "%lld entries in %lld databases" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld entries in %lld databases"
+          }
+        }
+      }
+    },
     "%lld entries in %lld groups" : {
       "localizations" : {
         "de" : {

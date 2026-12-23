@@ -19,12 +19,13 @@ struct MacEntryListSnapshot: Equatable {
         case search(String)
         case tag(String)
         case collection(DatabaseCollection)
+        case crossDatabase(DatabaseCollection)
         case group(UUID)
         case none
 
         var spansGroups: Bool {
             switch self {
-            case .search, .tag, .collection: true
+            case .search, .tag, .collection, .crossDatabase: true
             case .group, .none: false
             }
         }
@@ -48,6 +49,10 @@ struct MacEntryListSnapshot: Equatable {
         /// Read from the attachment names alone: KeeAgent's settings attachment marks an SSH key entry.
         let hasSSHKey: Bool
         let isMovable: Bool
+        /// The source database's display name; set only in cross-database mode.
+        let databaseName: String?
+        /// The source database's reference ID; set only in cross-database mode.
+        let databaseID: UUID?
     }
 
     enum EmptyState: Equatable {
@@ -155,7 +160,7 @@ struct MacEntryListSnapshot: Equatable {
     var rowIdentifier: String {
         switch mode {
         case .search, .tag: "search.entry.navlink"
-        case .collection, .group, .none: "entry.navlink"
+        case .collection, .crossDatabase, .group, .none: "entry.navlink"
         }
     }
 
@@ -164,6 +169,7 @@ struct MacEntryListSnapshot: Equatable {
         return switch mode {
         case .search: "search.results"
         case .tag: "tag-entries.list"
+        case .crossDatabase: "all-databases.list"
         case .collection, .group, .none: nil
         }
     }
@@ -188,6 +194,7 @@ struct MacEntryListSnapshot: Equatable {
         case .search: session.isSearchQueryEmpty ? [] : session.searchResults
         case .tag(let tag): session.entries(for: .tag(tag))
         case .collection(let collection): session.entries(for: .collection(collection))
+        case .crossDatabase: []
         case .group(let groupID): session.entries(for: .group(groupID))
         case .none: []
         }
@@ -200,6 +207,7 @@ struct MacEntryListSnapshot: Equatable {
         case .search: session.isSearchQueryEmpty ? [] : session.searchResults
         case .tag(let tag): session.unsortedEntries(for: .tag(tag))
         case .collection(let collection): session.unsortedEntries(for: .collection(collection))
+        case .crossDatabase: []
         case .group(let groupID): session.unsortedEntries(for: .group(groupID))
         case .none: []
         }
@@ -258,7 +266,9 @@ struct MacEntryListSnapshot: Equatable {
                 hasPasskey: entry.hasPasskey,
                 hasVerificationCode: entry.totpConfig != nil,
                 hasSSHKey: entry.attachments.contains { $0.name == KeeAgentSettings.attachmentName },
-                isMovable: EntryRowActions(entryID: entry.id, session: session).canMove
+                isMovable: EntryRowActions(entryID: entry.id, session: session).canMove,
+                databaseName: nil,
+                databaseID: nil
             )
         }
         let showsVerificationCodes = session.sessionKey != nil && Self.listsLiveCodes(mode: mode, session: session)
@@ -342,6 +352,8 @@ struct MacEntryListSnapshot: Equatable {
         case .collection(let collection):
             title = collection.title
             countLine = String(localized: "\(count) entries")
+        case .crossDatabase:
+            return nil
         case .group(let groupID):
             countLine = String(localized: "\(count) entries")
             if groupID == session.currentRootGroup?.recycleBinUUID {
@@ -399,6 +411,72 @@ struct MacEntryListSnapshot: Equatable {
         }
         visit(root, path: includingRoot ? [root.name] : [])
         return paths
+    }
+
+    // MARK: - Cross-database
+
+    @MainActor
+    static func makeCrossDatabase(
+        collection: DatabaseCollection,
+        sessions: [DatabaseViewModel],
+        showsWebsiteIcons: Bool = SettingsService.showWebsiteIcons,
+        now: Date = .now
+    ) -> MacEntryListSnapshot {
+        let mode = Mode.crossDatabase(collection)
+        let pairs: [(KPEntry, DatabaseViewModel)] = sessions.flatMap { session in
+            let selection = MacSidebarSelection.collection(collection)
+            return session.entries(for: selection).map { ($0, session) }
+        }
+
+        let emptyState: EmptyState? = if pairs.isEmpty {
+            switch collection {
+            case .verificationCodes: .noVerificationCodes
+            case .passkeys: .noPasskeys
+            case .allEntries, .tags, .recycleBin: .noDatabaseEntries
+            }
+        } else {
+            nil
+        }
+
+        let rows = pairs.map { entry, session in
+            let customIcons = session.currentMeta?.customIcons ?? [:]
+            let customIcon = entry.customIconUUID.flatMap { customIcons[$0] }
+            return Row(
+                id: entry.id,
+                title: entry.title.isEmpty ? String(localized: "(untitled)") : entry.title,
+                rawUsername: entry.username,
+                isUsernameProtected: entry.isProtected(.username),
+                folderPath: session.databaseDisplayName,
+                icon: customIcon.map { .custom($0, standardIconID: entry.iconID) } ?? .standard(entry.iconID),
+                faviconDomain: customIcon == nil && showsWebsiteIcons ? entry.faviconDomain : nil,
+                isExpired: entry.isExpired(at: now),
+                hasPasskey: entry.hasPasskey,
+                hasVerificationCode: entry.totpConfig != nil,
+                hasSSHKey: entry.attachments.contains { $0.name == KeeAgentSettings.attachmentName },
+                isMovable: false,
+                databaseName: session.databaseDisplayName,
+                databaseID: session.databaseReference.id
+            )
+        }
+
+        let count = pairs.count
+        let databaseCount = sessions.count
+        let header = Header(
+            title: collection.title,
+            isTag: false,
+            subtitle: String(localized: "\(count) entries in \(databaseCount) databases")
+        )
+
+        return MacEntryListSnapshot(
+            mode: mode,
+            rows: rows,
+            emptyState: emptyState,
+            showsVerificationCodes: collection == .verificationCodes,
+            resultCount: nil,
+            header: header,
+            footer: nil,
+            offersNewEntry: false
+        )
     }
 }
 
