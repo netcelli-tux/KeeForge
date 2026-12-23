@@ -53,6 +53,7 @@ final class MacSidebarViewController: NSViewController, NSOutlineViewDataSource,
     let outlineView = NSOutlineView()
     let statusCard = MacSidebarStatusCardView()
     private let presentation: MacWorkspacePresentation
+    private let sessionStore: DatabaseSessionStore
     private let observation = MacObservation()
     private var snapshot: MacSidebarSnapshot?
     private var rootItems: [MacSidebarOutlineItem] = []
@@ -65,9 +66,11 @@ final class MacSidebarViewController: NSViewController, NSOutlineViewDataSource,
     /// Folding a section also reports its open groups as collapsing; those are not the user's folds.
     private var isTogglingSection = false
 
-    init(session: DatabaseViewModel, presentation: MacWorkspacePresentation) {
+    init(session: DatabaseViewModel, presentation: MacWorkspacePresentation,
+         sessionStore: DatabaseSessionStore = DatabaseSessionStore()) {
         self.session = session
         self.presentation = presentation
+        self.sessionStore = sessionStore
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -161,13 +164,23 @@ final class MacSidebarViewController: NSViewController, NSOutlineViewDataSource,
     }
 
     private func readState() -> State {
-        State(
-            snapshot: MacSidebarSnapshot.make(session: session),
+        var snap = MacSidebarSnapshot.make(session: session)
+        if sessionStore.showsUnifiedSidebar {
+            let allDatabases = MacSidebarSnapshot.allDatabasesSection(sessions: sessionStore.unlockedSessions)
+            snap = MacSidebarSnapshot(sections: [allDatabases] + snap.sections)
+        }
+        let selection: MacSidebarSelection? = if let crossDB = presentation.crossDatabaseCollection {
+            .crossDatabase(crossDB)
+        } else {
+            MacSidebarSelection(workspace: session.workspace)
+        }
+        return State(
+            snapshot: snap,
             collapsedGroupIDs: presentation.collapsedGroupIDs,
             collapsedSections: presentation.collapsedSidebarSections,
             isFrozen: presentation.freezesWorkspace(session),
             status: MacDatabaseStatus.make(session: session, presentation: presentation),
-            selection: MacSidebarSelection(workspace: session.workspace)
+            selection: selection
         )
     }
 
@@ -198,6 +211,7 @@ final class MacSidebarViewController: NSViewController, NSOutlineViewDataSource,
 
     static func headerTitle(for kind: MacSidebarSnapshot.SectionKind) -> String {
         switch kind {
+        case .allDatabases: String(localized: "All Databases")
         case .library: String(localized: "Library")
         case .groups: String(localized: "Groups")
         case .tags: String(localized: "Tags")
@@ -381,7 +395,10 @@ final class MacSidebarViewController: NSViewController, NSOutlineViewDataSource,
     }
 
     private var modelItem: MacSidebarOutlineItem? {
-        MacSidebarSelection(workspace: session.workspace).flatMap { items[$0.itemID] }
+        if let crossDB = presentation.crossDatabaseCollection {
+            return items[.crossDatabase(crossDB)]
+        }
+        return MacSidebarSelection(workspace: session.workspace).flatMap { items[$0.itemID] }
     }
 
     /// Selects the workspace's row, unfolding its ancestors so a reveal shows it.
@@ -550,8 +567,14 @@ final class MacSidebarViewController: NSViewController, NSOutlineViewDataSource,
             restoreModelSelection()
             return
         }
-        if MacSidebarSelection(workspace: session.workspace) != selection {
-            selection.apply(to: session.workspace)
+        switch selection {
+        case .crossDatabase(let collection):
+            presentation.crossDatabaseCollection = collection
+        case .collection, .group, .tag:
+            presentation.crossDatabaseCollection = nil
+            if MacSidebarSelection(workspace: session.workspace) != selection {
+                selection.apply(to: session.workspace)
+            }
         }
     }
 
@@ -699,6 +722,7 @@ private extension MacSidebarSelection {
     var itemID: MacSidebarItemID {
         switch self {
         case .collection(let collection): .collection(collection)
+        case .crossDatabase(let collection): .crossDatabase(collection)
         case .group(let groupID): .group(groupID)
         case .tag(let tag): .tag(tag)
         }

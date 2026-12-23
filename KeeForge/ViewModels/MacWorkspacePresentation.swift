@@ -35,6 +35,10 @@ final class MacWorkspacePresentation {
     /// Mirrors the split view's sidebar collapse, which AppKit owns and autosaves,
     /// so the list header can show the group's path while the sidebar is hidden.
     var isSidebarCollapsed = false
+    /// The cross-database collection selected in this window's sidebar, nil when
+    /// a per-session item is selected instead. Mutually exclusive with the
+    /// workspace's own selection.
+    var crossDatabaseCollection: DatabaseCollection?
     var passwordImport = false
     var isShowingDatabaseDetails = false
     /// Database ▸ Change Master Key…: Database Settings opens on Security with the master-key sheet on top.
@@ -377,6 +381,7 @@ final class MacWorkspacePresentation {
         serverCredentialPrompt.finish(connected: false)
         pushAlert = nil
         copyFeedback.clear()
+        crossDatabaseCollection = nil
         currentDetailModel?.invalidate()
         currentDetailModel = nil
     }

@@ -7,6 +7,7 @@ final class MacWindowWorkspace {
     private(set) var splitViewController: MacWorkspaceSplitViewController?
     private(set) var toolbar: MacWorkspaceToolbar?
     private let presentation: MacWorkspacePresentation
+    private let sessionStore: DatabaseSessionStore
     private let attachmentPreview: MacAttachmentPreviewController
     private let largeType: MacLargeTypePanelController
     private let splitAutosaveName: NSSplitView.AutosaveName?
@@ -15,12 +16,14 @@ final class MacWindowWorkspace {
     /// `currentSession` is the window's own session while it still owns that window.
     init(
         presentation: MacWorkspacePresentation,
+        sessionStore: DatabaseSessionStore,
         attachmentPreview: MacAttachmentPreviewController,
         largeType: MacLargeTypePanelController = .shared,
         splitAutosaveName: NSSplitView.AutosaveName? = nil,
         currentSession: @escaping @MainActor () -> DatabaseViewModel?
     ) {
         self.presentation = presentation
+        self.sessionStore = sessionStore
         self.attachmentPreview = attachmentPreview
         self.largeType = largeType
         self.splitAutosaveName = splitAutosaveName
@@ -41,6 +44,7 @@ final class MacWindowWorkspace {
         guard splitViewController?.session !== session else { return }
         let controller = session.map {
             MacWorkspaceSplitViewController(session: $0, presentation: presentation,
+                                            sessionStore: sessionStore,
                                             attachmentPreview: attachmentPreview, largeType: largeType,
                                             autosaveName: splitAutosaveName,
                                             currentSession: currentSession)
@@ -83,6 +87,7 @@ final class MacWorkspaceSplitViewController: NSSplitViewController {
     init(
         session: DatabaseViewModel,
         presentation: MacWorkspacePresentation,
+        sessionStore: DatabaseSessionStore = DatabaseSessionStore(),
         attachmentPreview: MacAttachmentPreviewController,
         largeType: MacLargeTypePanelController = .shared,
         autosaveName: NSSplitView.AutosaveName? = nil,
@@ -90,8 +95,9 @@ final class MacWorkspaceSplitViewController: NSSplitViewController {
     ) {
         self.session = session
         self.presentation = presentation
-        entryList = MacEntryListViewController(session: session, presentation: presentation, currentSession: currentSession)
-        sidebar = MacSidebarViewController(session: session, presentation: presentation)
+        entryList = MacEntryListViewController(session: session, presentation: presentation,
+                                               sessionStore: sessionStore, currentSession: currentSession)
+        sidebar = MacSidebarViewController(session: session, presentation: presentation, sessionStore: sessionStore)
         super.init(nibName: nil, bundle: nil)
         splitView.isVertical = true
         splitView.dividerStyle = .thin

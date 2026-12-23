@@ -24,6 +24,7 @@ final class MacEntryListViewController: NSViewController, NSTableViewDataSource,
     var authenticatePassword: (@MainActor () async throws -> Void)?
 
     private let presentation: MacWorkspacePresentation
+    private let sessionStore: DatabaseSessionStore
     private let currentSession: @MainActor () -> DatabaseViewModel?
     private let showsResultCount: Bool
     private let loadFavicon: @MainActor (String) async -> PlatformImage?
@@ -48,6 +49,7 @@ final class MacEntryListViewController: NSViewController, NSTableViewDataSource,
     init(
         session: DatabaseViewModel,
         presentation: MacWorkspacePresentation,
+        sessionStore: DatabaseSessionStore = DatabaseSessionStore(),
         currentSession: @escaping @MainActor () -> DatabaseViewModel?,
         showsResultCount: Bool = MacEntryListViewController.isUITestingResultCountEnabled,
         codeClock: MacVerificationCodeClock = MacVerificationCodeClock(),
@@ -55,6 +57,7 @@ final class MacEntryListViewController: NSViewController, NSTableViewDataSource,
     ) {
         self.session = session
         self.presentation = presentation
+        self.sessionStore = sessionStore
         self.currentSession = currentSession
         self.showsResultCount = showsResultCount
         self.codeClock = codeClock
@@ -243,8 +246,15 @@ final class MacEntryListViewController: NSViewController, NSTableViewDataSource,
     }
 
     private func readState() -> State {
-        State(
-            snapshot: MacEntryListSnapshot.make(session: session, isSidebarCollapsed: presentation.isSidebarCollapsed),
+        let snap: MacEntryListSnapshot
+        if let crossDB = presentation.crossDatabaseCollection {
+            snap = MacEntryListSnapshot.makeCrossDatabase(
+                collection: crossDB, sessions: sessionStore.unlockedSessions)
+        } else {
+            snap = MacEntryListSnapshot.make(session: session, isSidebarCollapsed: presentation.isSidebarCollapsed)
+        }
+        return State(
+            snapshot: snap,
             selectedEntryID: session.workspace.selectedEntryID,
             entrySelection: session.workspace.entrySelection,
             isFrozen: presentation.freezesWorkspace(session),

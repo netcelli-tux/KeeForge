@@ -246,6 +246,8 @@ struct MacEntryListSnapshot: Equatable {
         case .group(let groupID):
             let isRecycleBin = groupID == session.currentRootGroup?.recycleBinUUID
             emptyState = entries.isEmpty ? (isRecycleBin ? .recycleBinEmpty : .noGroupEntries) : nil
+        case .crossDatabase:
+            emptyState = entries.isEmpty ? .noDatabaseEntries : nil
         case .none:
             emptyState = .noGroupSelected
         }
